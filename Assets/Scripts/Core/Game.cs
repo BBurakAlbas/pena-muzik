@@ -33,14 +33,45 @@ namespace Riff
         public int sales, revenue, stockCost, angry, stolen, innocent, kicked, caught;
     }
 
-    // Oyunun kalbi: önyükleme, gün döngüsü, ekonomi, itibar, hedefler, yükseltmeler, kayıt.
+    [Serializable]
+    public class CustomerTuning
+    {
+        [Tooltip("Yürüme hızı aralığı")] public Vector2 walkSpeed = new(1.5f, 1.9f);
+        [Tooltip("Sabır aralığı (sn)")] public Vector2 patience = new(75f, 115f);
+        public float thiefSpeed = 3.3f;
+        public Vector2Int budgetNormal = new(160, 900), budgetCurious = new(100, 450), budgetRich = new(1500, 4200);
+        [Header("Gelme olasılıkları (her mağaza seviyesinde biraz artar)")]
+        [Range(0, 1)] public float rudeChance = 0.11f;
+        [Range(0, 1)] public float thiefChance = 0.06f, richChance = 0.06f, curiousChance = 0.2f;
+        [Header("Kaç tokatta kovulur")]
+        public int rudeHits = 3;
+        public int thiefHits = 2;
+        [Header("Müşteri gelme aralığı (sn): itibar 0 → 5")]
+        public Vector2 spawnInterval = new(14f, 5f);
+        public int maxCustomersBase = 5, maxCustomersPerLevel = 3;
+    }
+
+    [Serializable]
+    public class Prices
+    {
+        [Tooltip("Seviye 2, 3, 4'e büyütme")] public int[] expand = { 1500, 5000, 14000 };
+        [Tooltip("Seviye başına günlük kira")] public int[] rent = { 100, 260, 520, 900 };
+        public int standBase = 150, standStep = 40, booth = 700;
+        public int[] amp = { 500, 1500 };
+        public int electric = 800, bass = 1200, vintage = 4000;
+        public int[] decor = { 300, 1000, 2600 };
+        public int coffee = 450, cashier = 500, guard = 900, stage = 3000, autostock = 1000, ads = 250;
+        [Header("Günlük maaşlar")]
+        public int cashierWage = 80;
+        public int guardWage = 120, musicianWage = 150;
+    }
+
+    // Oyunun kalbi: gün döngüsü, ekonomi, itibar, hedefler, yükseltmeler, kayıt.
+    // Sahnedeki objeleri (Dükkân, Oyuncu, HUD, Kamera...) kullanır; ayarlar Inspector'dan değiştirilebilir.
     public class Game : MonoBehaviour
     {
         public static Game I;
         const string SaveKey = "pena_muzik_save";
-        const float HourSeconds = 20f;
-        static readonly int[] Rent = { 100, 260, 520, 900 };
-        static readonly int[] ExpandCost = { 1500, 5000, 14000 };
 
         struct Goal { public string text; public Func<SaveData, bool> done; public int reward; }
 
@@ -57,96 +88,71 @@ namespace Riff
             new() { text = "5 yıldız: şehrin efsane müzik mağazası ol!", done = d => d.rep >= 4.95f, reward = 0 },
         };
 
-        public SaveData Data;
-        public DayStats Day = new();
+        [Header("Sahne referansları")]
         public Store store;
         public Player player;
         public TopDownCam cam;
+        public Camera camera3d;
+        public Light sun;
+        public Volume volume;
+        public Transform customersRoot;
+        public Staff[] staff;
+
+        [Header("Zaman")]
+        [Tooltip("Oyun içi 1 saatin gerçek süresi (sn)")] public float hourSeconds = 20f;
+        public float openHour = 9f, lastCallHour = 20f, closeHour = 21f;
+
+        [Header("Başlangıç")]
+        public int startMoney = 400;
+        [Range(0, 5)] public float startRep = 1.5f;
+
+        [Header("Ayarlar")]
+        public Prices prices = new();
+        public CustomerTuning tuning = new();
+        [Tooltip("Gitar kataloğu: ad, fiyat, ses, renkler ve model prefab'ı")] public GuitarSpec[] catalog;
+
+        [Header("Canlı kayıt (yalnızca izleme)")]
+        public SaveData Data;
+        [NonSerialized] public DayStats Day = new();
         public readonly List<Customer> customers = new();
-        readonly List<Staff> staff = new();
         public GameState State { get; private set; }
-        public float clock = 9f;
+        [NonSerialized] public float clock = 9f;
         public float Mood { get; private set; }
         float spawnTimer, repStart, goalCheck;
         bool warned;
         GameState beforePause;
-        Light sun;
         ColorAdjustments grade;
-        Camera camera3d;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Boot()
-        {
-            if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
-        }
+        Coroutine tutorial;
 
         void Awake()
         {
             I = this;
-            foreach (var c in FindObjectsByType<Camera>(FindObjectsSortMode.None)) c.gameObject.SetActive(false);
-            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) l.gameObject.SetActive(false);
-            foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None)) v.gameObject.SetActive(false);
-            SetupWorld();
+            if (catalog != null && catalog.Length > 0) Guitars.Use(catalog);
+        }
+
+        void Start()
+        {
+            if (!store || !player || !cam || !Hud.I)
+            {
+                Debug.LogError("PENA MÜZİK: sahne eksik. Menüden 'PENA MÜZİK > Sahneyi Yeniden Oluştur' komutunu çalıştır.");
+                enabled = false;
+                return;
+            }
             Sfx.Init(transform);
-            Hud.Create();
+            if (volume) volume.profile.TryGet(out grade);
             Data = Load() ?? NewData();
-            store = new GameObject("Store").AddComponent<Store>();
-            store.Rebuild();
-            player = Player.Create(store.PlayerStart);
+            store.Apply(Data);
+            ApplyStaff();
             player.Teleport(store.PlayerStart);
             cam.target = player.transform;
             cam.Snap();
             ShowTitle();
         }
 
-        void SetupWorld()
-        {
-            var cg = new GameObject("Main Camera") { tag = "MainCamera" };
-            camera3d = cg.AddComponent<Camera>();
-            camera3d.fieldOfView = 38f;
-            camera3d.nearClipPlane = 0.3f;
-            camera3d.farClipPlane = 160f;
-            camera3d.clearFlags = CameraClearFlags.SolidColor;
-            cg.AddComponent<AudioListener>();
-            var cd = camera3d.GetUniversalAdditionalCameraData();
-            cd.renderPostProcessing = true;
-            cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            cam = cg.AddComponent<TopDownCam>();
-
-            sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.7f;
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 45f;
-            RenderSettings.fogEndDistance = 110f;
-
-            var vol = new GameObject("PostFX").AddComponent<Volume>();
-            vol.isGlobal = true;
-            vol.priority = 5;
-            var prof = ScriptableObject.CreateInstance<VolumeProfile>();
-            var bloom = prof.Add<Bloom>(true);
-            bloom.intensity.Override(0.9f);
-            bloom.threshold.Override(0.95f);
-            bloom.scatter.Override(0.6f);
-            prof.Add<Tonemapping>(true).mode.Override(TonemappingMode.ACES);
-            var vg = prof.Add<Vignette>(true);
-            vg.intensity.Override(0.25f);
-            vg.smoothness.Override(0.4f);
-            grade = prof.Add<ColorAdjustments>(true);
-            grade.saturation.Override(15f);
-            grade.contrast.Override(10f);
-            grade.postExposure.Override(0.3f);
-            grade.colorFilter.Override(Color.white);
-            vol.sharedProfile = prof;
-        }
-
         // ---------- Kayıt ----------
-        static SaveData NewData()
+        SaveData NewData()
         {
-            var d = new SaveData();
+            var d = new SaveData { money = startMoney, rep = startRep };
             for (int i = 0; i < 4; i++) d.stands.Add(new StandData { kind = i < 2 ? 0 : 1 });
             return d;
         }
@@ -172,9 +178,11 @@ namespace Riff
         // ---------- Akış ----------
         void ShowTitle()
         {
+            if (tutorial != null) StopCoroutine(tutorial);
+            tutorial = null;
             State = GameState.Title;
             Time.timeScale = 1f;
-            clock = 9f;
+            clock = openHour;
             Hud.I.ShowHud(false);
             cam.dist = 21f;
             var saved = Load();
@@ -190,6 +198,8 @@ namespace Riff
             ClearCustomers();
             Day = new DayStats();
             repStart = Data.rep;
+            int cap = store.StandCap(Data.level);
+            if (Data.stands.Count > cap) Data.stands.RemoveRange(cap, Data.stands.Count - cap);
             if (Data.autostock)
             {
                 int n = 0;
@@ -204,22 +214,26 @@ namespace Riff
                 }
                 if (n > 0) Hud.I.Toast($"Otomatik tedarik: {n} stand dolduruldu.", Hud.Teal);
             }
-            store.Rebuild();
-            SpawnStaff();
+            store.Apply(Data);
+            ApplyStaff();
             player.Teleport(store.PlayerStart);
             cam.dist = 15f;
             cam.Snap();
-            clock = 9f;
+            clock = openHour;
             spawnTimer = 2.5f;
             warned = false;
             Mood = 0f;
-            store.openSign.text = "AÇIK";
-            store.openSign.color = Hud.Green;
+            if (store.openSign)
+            {
+                store.openSign.text = "AÇIK";
+                store.openSign.color = Hud.Green;
+            }
             State = GameState.Playing;
             Time.timeScale = 1f;
             Hud.I.Toast($"{Data.day}. gün başladı! PENA MÜZİK açık.", Hud.Pink);
             if (Data.ads) Hud.I.Toast("Reklam kampanyası bugün aktif: kalabalık geliyor!", Hud.Yellow);
-            if (Data.day == 1) StartCoroutine(Tutorial());
+            if (tutorial != null) StopCoroutine(tutorial);
+            tutorial = Data.day == 1 ? StartCoroutine(Tutorial()) : null;
         }
 
         IEnumerator Tutorial()
@@ -242,13 +256,21 @@ namespace Riff
             }
         }
 
-        void SpawnStaff()
+        void ApplyStaff()
         {
-            foreach (var s in staff) if (s) Destroy(s.gameObject);
-            staff.Clear();
-            if (Data.cashier) staff.Add(Staff.Create(StaffRole.Kasiyer));
-            if (Data.guard) staff.Add(Staff.Create(StaffRole.Guvenlik));
-            if (Data.stage && Data.level >= 2) staff.Add(Staff.Create(StaffRole.Muzisyen));
+            if (staff == null) return;
+            foreach (var s in staff)
+            {
+                if (!s) continue;
+                bool on = s.role switch
+                {
+                    StaffRole.Kasiyer => Data.cashier,
+                    StaffRole.Guvenlik => Data.guard,
+                    _ => Data.stage && store.stagePoint != null
+                };
+                s.gameObject.SetActive(on);
+                if (on) s.Place();
+            }
         }
 
         void ClearCustomers()
@@ -266,34 +288,37 @@ namespace Riff
             }
             if (State == GameState.Playing || State == GameState.Closing) Tick(Time.deltaTime);
             Lighting();
-            Hud.I.Refresh(Data, clock, GoalText);
+            Hud.I.Refresh(Data, clock, GoalText, store.LevelName(Data.level));
         }
 
         void Tick(float dt)
         {
-            clock += dt / HourSeconds;
+            clock += dt / hourSeconds;
             Mood = Mathf.MoveTowards(Mood, 0f, dt * 0.004f);
             foreach (var c in customers) if (c && c.Threat) Data.rep = Mathf.Max(0f, Data.rep - 0.004f * dt);
             foreach (var s in store.stands) if (s.fallen) Data.rep = Mathf.Max(0f, Data.rep - 0.0015f * dt);
 
             if (State == GameState.Playing)
             {
-                if (clock >= 20f && !warned)
+                if (clock >= lastCallHour && !warned)
                 {
                     warned = true;
-                    Hud.I.Toast("Saat 20:00: kapanışa 1 saat! Yeni müşteri gelmeyecek.", Hud.Yellow);
+                    Hud.I.Toast($"Saat {lastCallHour:00}:00: kapanışa az kaldı! Yeni müşteri gelmeyecek.", Hud.Yellow);
                 }
                 spawnTimer -= dt;
-                if (clock < 20f && spawnTimer <= 0f)
+                if (clock < lastCallHour && spawnTimer <= 0f)
                 {
                     spawnTimer = SpawnInterval() * Random.Range(0.6f, 1.4f);
-                    if (customers.Count < 5 + Data.level * 3) SpawnCustomer();
+                    if (customers.Count < tuning.maxCustomersBase + Data.level * tuning.maxCustomersPerLevel) SpawnCustomer();
                 }
-                if (clock >= 21f)
+                if (clock >= closeHour)
                 {
                     State = GameState.Closing;
-                    store.openSign.text = "KAPALI";
-                    store.openSign.color = Hud.Red;
+                    if (store.openSign)
+                    {
+                        store.openSign.text = "KAPALI";
+                        store.openSign.color = Hud.Red;
+                    }
                     foreach (var c in customers.ToArray())
                         if (c && store.counter.IndexOf(c) < 0) c.ForceLeave();
                     Hud.I.Toast("Dükkân kapandı. Kasadaki sırayı bitir!", Hud.Pink);
@@ -301,47 +326,61 @@ namespace Riff
             }
             else
             {
-                if (clock >= 22.5f) foreach (var c in customers.ToArray()) if (c) c.ForceLeave();
-                if (customers.Count == 0) EndDay();
+                if (clock >= closeHour + 1.5f) foreach (var c in customers.ToArray()) if (c) c.ForceLeave();
+                if (customers.Count == 0)
+                {
+                    EndDay();
+                    return; // Gün sonu ekranının üstüne hedef/zafer penceresi açılmasın.
+                }
             }
 
             goalCheck -= dt;
             if (goalCheck <= 0f) { goalCheck = 0.5f; CheckGoals(); }
         }
 
-        float SpawnInterval() => Mathf.Lerp(14f, 5f, Data.rep / 5f) * (Data.ads ? 0.6f : 1f) * (1f - Data.level * 0.07f);
+        float SpawnInterval() => Mathf.Lerp(tuning.spawnInterval.x, tuning.spawnInterval.y, Data.rep / 5f)
+                                 * (Data.ads ? 0.6f : 1f) * (1f - Data.level * 0.07f);
 
         void SpawnCustomer()
         {
-            bool grace = Data.day == 1 && clock < 11.5f;
-            float ters = grace ? 0f : 0.11f + Data.level * 0.02f;
-            float thief = grace ? 0f : 0.06f + Data.level * 0.01f;
-            float rich = 0.06f + Data.level * 0.03f + (Data.unlocked[4] ? 0.06f : 0f);
+            bool grace = Data.day == 1 && clock < openHour + 2.5f;
+            float ters = grace ? 0f : tuning.rudeChance + Data.level * 0.02f;
+            float thief = grace ? 0f : tuning.thiefChance + Data.level * 0.01f;
+            float rich = tuning.richChance + Data.level * 0.03f + (Data.unlocked[4] ? 0.06f : 0f);
             float r = Random.value;
             var p = Persona.Normal;
             if (r < ters) p = Persona.Ters;
             else if ((r -= ters) < thief) p = Persona.Hirsiz;
             else if ((r -= thief) < rich) p = Persona.Zengin;
-            else if (r - rich < 0.2f) p = Persona.Merakli;
+            else if (r - rich < tuning.curiousChance) p = Persona.Merakli;
             customers.Add(Customer.Spawn(p));
         }
+
+        static int At(int[] a, int i) => a == null || a.Length == 0 ? 0 : a[Mathf.Clamp(i, 0, a.Length - 1)];
+        int Rent(int level) => At(prices.rent, level);
 
         void EndDay()
         {
             State = GameState.Summary;
-            int rent = Rent[Data.level];
-            int wages = (Data.cashier ? 80 : 0) + (Data.guard ? 120 : 0) + (Data.stage ? 150 : 0);
+            int rent = Rent(Data.level);
+            int wages = (Data.cashier ? prices.cashierWage : 0) + (Data.guard ? prices.guardWage : 0) + (Data.stage ? prices.musicianWage : 0);
             Data.money -= rent + wages;
             Data.ads = false;
             int finished = Data.day++;
-            Save();
+            // İflas kararı burada verilir: özet ekranında oyundan çıkmak iflastan kurtarmaz.
+            bool bankrupt = Data.money < -500;
+            if (bankrupt)
+            {
+                PlayerPrefs.DeleteKey(SaveKey);
+                PlayerPrefs.Save();
+            }
+            else Save();
             Hud.I.Prompt(null);
             Sfx.Play(Sfx.Bell, null, 0.5f);
             Hud.I.ShowSummary(finished, Day, rent, wages, repStart, Data.rep, Data.money, () =>
             {
-                if (Data.money < -500)
+                if (bankrupt)
                 {
-                    PlayerPrefs.DeleteKey(SaveKey);
                     Hud.I.ShowMessage("İFLAS!", $"Kasa {Hud.Money(Data.money)}. Borçlar yüzünden PENA MÜZİK kapandı.\n\nAma müzik asla susmaz. Baştan başla ve bu sefer daha akıllı yönet!",
                         Hud.Red, "Yeniden Başla", () => { Data = NewData(); Save(); StartDay(); });
                     return;
@@ -362,8 +401,8 @@ namespace Riff
                 Sfx.Play(Sfx.Ching, null, 0.8f);
                 Hud.I.Toast($"{u.name} satın alındı!", Hud.Green);
                 Save();
-                store.Rebuild();
-                SpawnStaff();
+                store.Apply(Data);
+                ApplyStaff();
                 player.Teleport(store.PlayerStart);
                 cam.Snap();
                 ShowShop();
@@ -500,7 +539,8 @@ namespace Riff
             Data.won = true;
             Save();
             bool inShop = State == GameState.Shop;
-            if (!inShop)
+            if (inShop) State = GameState.Paused; // ShowShop'un devamı paneli açmasın; "Devam Et" mağazayı yeniden açar.
+            else
             {
                 beforePause = State;
                 State = GameState.Paused;
@@ -515,26 +555,27 @@ namespace Riff
         List<Upgrade> BuildUpgrades()
         {
             var d = Data;
-            int L = d.level;
+            var p = prices;
+            int L = d.level, maxL = store.LevelCount - 1;
             var list = new List<Upgrade>();
-            string full = L < 3 ? "Dolu: mağazayı büyüt" : "Kapasite dolu";
+            string full = L < maxL ? "Dolu: mağazayı büyüt" : "Kapasite dolu";
 
             list.Add(new Upgrade
             {
                 name = "Mağazayı Büyüt",
-                desc = L < 3 ? $"{Store.LevelNames[L + 1]}: daha geniş alan, {Store.StandCap[L + 1]} stand kapasitesi. Kira {Rent[L + 1]} TL/gün." : "Dükkân en büyük hâlinde!",
-                status = $"Seviye {L + 1}/4",
-                cost = L < 3 ? ExpandCost[L] : 0,
-                done = L >= 3,
+                desc = L < maxL ? $"{store.LevelName(L + 1)}: daha geniş alan, {store.StandCap(L + 1)} stand kapasitesi. Kira {Rent(L + 1)} TL/gün." : "Dükkân en büyük hâlinde!",
+                status = $"Seviye {L + 1}/{maxL + 1}",
+                cost = L < maxL ? At(p.expand, L) : 0,
+                done = L >= maxL,
                 buy = () => d.level++
             });
-            int cap = Mathf.Min(Store.StandCap[L], store.StandSlots().Count);
+            int cap = store.StandCap(L);
             list.Add(new Upgrade
             {
                 name = "Yeni Gitar Standı",
                 desc = "Daha fazla gitar sergile. Boş gelir: yanına gidip E ile stokla, Q ile türünü seç.",
                 status = $"{d.stands.Count}/{cap} stand",
-                cost = 150 + 40 * d.stands.Count,
+                cost = p.standBase + p.standStep * d.stands.Count,
                 locked = d.stands.Count >= cap ? full : null,
                 buy = () => d.stands.Add(new StandData { kind = 1, stocked = false })
             });
@@ -542,10 +583,10 @@ namespace Riff
             {
                 name = "Deneme Köşesi",
                 desc = "Tabure + amfi. Gitarı deneyen müşteri çok daha kolay ikna olur.",
-                status = $"{d.booths}/{Store.BoothCap[L]} köşe",
-                cost = 700,
-                done = d.booths >= Store.BoothCap[3],
-                locked = d.booths >= Store.BoothCap[L] ? full : null,
+                status = $"{d.booths}/{store.BoothCap(L)} köşe",
+                cost = p.booth,
+                done = d.booths >= store.BoothCap(maxL),
+                locked = d.booths >= store.BoothCap(L) ? full : null,
                 buy = () => d.booths++
             });
             list.Add(new Upgrade
@@ -553,39 +594,39 @@ namespace Riff
                 name = "Amfi Kalitesi",
                 desc = "Daha gür, daha etkileyici denemeler: satış şansı artar.",
                 status = $"Seviye {d.amp + 1}/3",
-                cost = d.amp == 0 ? 500 : 1500,
+                cost = At(p.amp, d.amp),
                 done = d.amp >= 2,
                 buy = () => d.amp++
             });
-            Dealer(list, 2, "Elektro Gitar Bayiliği", "Elektro gitar sat (620 TL). Standda Q ile türü değiştir.", 800, 0);
-            Dealer(list, 3, "Bas Gitar Bayiliği", "Bas gitar sat (720 TL). Derin tonlar, iyi kâr.", 1200, 1);
-            Dealer(list, 4, "Vintage Koleksiyonu", "2.400 TL'lik efsane gitarlar. Zengin müşteriler artar.", 4000, 2);
+            Dealer(list, 2, "Elektro Gitar Bayiliği", $"Elektro gitar sat ({Guitars.Get(GuitarKind.Elektro).price} TL). Standda Q ile türü değiştir.", p.electric, 0);
+            Dealer(list, 3, "Bas Gitar Bayiliği", $"Bas gitar sat ({Guitars.Get(GuitarKind.Bas).price} TL). Derin tonlar, iyi kâr.", p.bass, 1);
+            Dealer(list, 4, "Vintage Koleksiyonu", $"{Hud.Money(Guitars.Get(GuitarKind.Vintage).price)}'lik efsane gitarlar. Zengin müşteriler artar.", p.vintage, 2);
             string[] decor = { "Bitkiler ve posterler", "Neon ışıklar ve plak duvarı", "Disko topu ve renkli spotlar" };
             list.Add(new Upgrade
             {
                 name = "Dekorasyon",
                 desc = (d.decor < 3 ? decor[d.decor] : "Dükkân göz kamaştırıyor") + ". Sabır ve itibar kazancı artar.",
                 status = $"Seviye {d.decor}/3",
-                cost = d.decor == 0 ? 300 : d.decor == 1 ? 1000 : 2600,
+                cost = At(p.decor, d.decor),
                 done = d.decor >= 3,
                 buy = () => d.decor++
             });
-            list.Add(new Upgrade { name = "Kahve Köşesi", desc = "Bedava kahve! Müşterilerin sabrı %30 artar.", cost = 450, done = d.coffee, buy = () => d.coffee = true });
-            list.Add(new Upgrade { name = "Kasiyer", desc = "Kasada satışları kendisi yapar. Maaş: 80 TL/gün.", cost = 500, done = d.cashier, buy = () => d.cashier = true });
+            list.Add(new Upgrade { name = "Kahve Köşesi", desc = "Bedava kahve! Müşterilerin sabrı %30 artar.", cost = p.coffee, done = d.coffee, buy = () => d.coffee = true });
+            list.Add(new Upgrade { name = "Kasiyer", desc = $"Kasada satışları kendisi yapar. Maaş: {p.cashierWage} TL/gün.", cost = p.cashier, done = d.cashier, buy = () => d.cashier = true });
             list.Add(new Upgrade
             {
-                name = "Güvenlik Görevlisi", desc = "Ters müşterileri ve hırsızları kendisi kovar. Maaş: 120 TL/gün.", cost = 900, done = d.guard,
-                locked = L < 1 ? "Mahalle Mağazası gerekli" : null, buy = () => d.guard = true
+                name = "Güvenlik Görevlisi", desc = $"Ters müşterileri ve hırsızları kendisi kovar. Maaş: {p.guardWage} TL/gün.", cost = p.guard, done = d.guard,
+                locked = L < 1 ? $"{store.LevelName(1)} gerekli" : null, buy = () => d.guard = true
             });
             list.Add(new Upgrade
             {
-                name = "Sahne ve Müzisyen", desc = "Canlı müzik! Satış şansı ve itibar artar. Maaş: 150 TL/gün.", cost = 3000, done = d.stage,
-                locked = L < 2 ? "Müzik Merkezi gerekli" : null, buy = () => d.stage = true
+                name = "Sahne ve Müzisyen", desc = $"Canlı müzik! Satış şansı ve itibar artar. Maaş: {p.musicianWage} TL/gün.", cost = p.stage, done = d.stage,
+                locked = L < 2 ? $"{store.LevelName(2)} gerekli" : null, buy = () => d.stage = true
             });
-            list.Add(new Upgrade { name = "Otomatik Tedarik", desc = "Her sabah boş standlar toptan fiyata kendiliğinden dolar.", cost = 1000, done = d.autostock, buy = () => d.autostock = true });
+            list.Add(new Upgrade { name = "Otomatik Tedarik", desc = "Her sabah boş standlar toptan fiyata kendiliğinden dolar.", cost = p.autostock, done = d.autostock, buy = () => d.autostock = true });
             list.Add(new Upgrade
             {
-                name = "Reklam Kampanyası", desc = "Bir sonraki gün %60 daha fazla müşteri gelir. Tek kullanımlık.", cost = 250,
+                name = "Reklam Kampanyası", desc = "Bir sonraki gün %60 daha fazla müşteri gelir. Tek kullanımlık.", cost = p.ads,
                 status = d.ads ? "Yarın aktif" : "Tek gün", locked = d.ads ? "Zaten aktif" : null, buy = () => d.ads = true
             });
             return list;
@@ -596,7 +637,7 @@ namespace Riff
             list.Add(new Upgrade
             {
                 name = name, desc = desc, cost = cost, done = Data.unlocked[k],
-                locked = Data.level < needLevel ? $"{Store.LevelNames[needLevel]} gerekli" : null,
+                locked = Data.level < needLevel ? $"{store.LevelName(needLevel)} gerekli" : null,
                 buy = () => Data.unlocked[k] = true
             });
         }
@@ -604,18 +645,21 @@ namespace Riff
         // ---------- Işık: gün batımı ve gece ----------
         void Lighting()
         {
-            float k = Mathf.InverseLerp(16.5f, 21f, clock);
-            sun.intensity = Mathf.Lerp(1.25f, 0.1f, k);
-            sun.color = Color.Lerp(new Color(1f, 0.96f, 0.88f), new Color(1f, 0.5f, 0.3f), Mathf.Clamp01(k * 1.5f));
-            sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(55f, 10f, k), Mathf.Lerp(-35f, 25f, k), 0);
+            float k = Mathf.InverseLerp(closeHour - 4.5f, closeHour, clock);
+            if (sun)
+            {
+                sun.intensity = Mathf.Lerp(1.25f, 0.1f, k);
+                sun.color = Color.Lerp(new Color(1f, 0.96f, 0.88f), new Color(1f, 0.5f, 0.3f), Mathf.Clamp01(k * 1.5f));
+                sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(55f, 10f, k), Mathf.Lerp(-35f, 25f, k), 0);
+            }
             RenderSettings.ambientSkyColor = Color.Lerp(Art.Hex("#b9cdf5"), Art.Hex("#3a4078"), k);
             RenderSettings.ambientEquatorColor = Color.Lerp(Art.Hex("#c9b8a6"), Art.Hex("#4a3a5e"), k);
             RenderSettings.ambientGroundColor = Color.Lerp(Art.Hex("#5a4a3a"), Art.Hex("#140f1a"), k);
             var sky = Color.Lerp(Art.Hex("#8fb8de"), Art.Hex("#0d1026"), k);
-            camera3d.backgroundColor = sky;
+            if (camera3d) camera3d.backgroundColor = sky;
             RenderSettings.fogColor = sky;
-            grade.colorFilter.Override(Color.Lerp(Color.white, new Color(0.82f, 0.84f, 1f), k));
-            bool night = clock > 18.3f;
+            if (grade != null) grade.colorFilter.Override(Color.Lerp(Color.white, new Color(0.82f, 0.84f, 1f), k));
+            bool night = clock > closeHour - 2.7f;
             foreach (var l in store.nightLights) if (l && l.enabled != night) l.enabled = night;
         }
     }

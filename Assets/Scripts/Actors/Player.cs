@@ -1,27 +1,46 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
 namespace Riff
 {
-    // Dükkân sahibi: hareket, etkileşim (E), tür değiştirme (Q), tokat (F).
+    // Dükkân sahibi: hareket, etkileşim (E), tür değiştirme (Q), tokat (F), demo solo.
+    [RequireComponent(typeof(CharacterController))]
     public class Player : MonoBehaviour
     {
         public Humanoid body;
-        public bool busy;
+        [Header("Hareket")]
+        public float walkSpeed = 4.2f;
+        public float runSpeed = 6.5f;
+        [Header("Tokat")]
+        public float punchRange = 1.9f;
+        public float punchCooldown = 0.38f;
+        [Header("Demo solo")]
+        public float demoSeconds = 5f;
+
+        [System.NonSerialized] public bool busy;
         CharacterController cc;
         IInteractable target;
         float punchCd, vy;
 
-        public static Player Create(Vector3 pos)
+        void Awake()
         {
-            var go = new GameObject("Player");
-            go.transform.position = pos;
+            cc = GetComponent<CharacterController>();
+            if (!body) body = GetComponentInChildren<Humanoid>();
+        }
+
+        // Editör: oyuncu karakteri (pembe şapka + önlük).
+        public static Player Build(Transform parent, Vector3 pos)
+        {
+            var go = new GameObject("Oyuncu");
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, 180f, 0));
+            var cc = go.AddComponent<CharacterController>();
+            cc.height = 1.8f;
+            cc.radius = 0.32f;
+            cc.center = new Vector3(0, 0.9f, 0);
+            cc.stepOffset = 0.3f;
             var p = go.AddComponent<Player>();
-            p.cc = go.AddComponent<CharacterController>();
-            p.cc.height = 1.8f;
-            p.cc.radius = 0.32f;
-            p.cc.center = new Vector3(0, 0.9f, 0);
-            p.cc.stepOffset = 0.3f;
             var look = Look.Random();
             look.shirt = Art.Hex("#1d3557");
             look.accent = Art.Hex("#ff4fa3");
@@ -54,7 +73,7 @@ namespace Riff
 
             float dt = Time.deltaTime;
             var m = GameInput.Move;
-            var vel = new Vector3(m.x, 0, m.y) * (GameInput.Run ? 6.5f : 4.2f);
+            var vel = new Vector3(m.x, 0, m.y) * (GameInput.Run ? runSpeed : walkSpeed);
             vy = cc.isGrounded ? -1f : vy - 20f * dt;
             cc.Move((vel + Vector3.up * vy) * dt);
             if (m.sqrMagnitude > 0.01f)
@@ -74,12 +93,12 @@ namespace Riff
         }
 
         // Dükkân sahibi elektro gitarla kısa bir solo atar; yakındaki müşteriler coşar.
-        public System.Collections.IEnumerator Demo()
+        public IEnumerator Demo()
         {
             busy = true;
             body.Hold(Guitars.Build(GuitarKind.Elektro, transform, 0), true);
             Hud.I.Float(transform.position + Vector3.up * 2.3f, "SOLO!", Hud.Pink, 1.4f);
-            yield return Songs.Play(transform, 5f, 1, 2);
+            yield return Songs.Play(transform, demoSeconds, 1, 2);
             Game.I.Inspire(transform.position);
             Hud.I.Float(transform.position + Vector3.up * 2.3f, "Alkışlar!", Hud.Green, 1.2f);
             var g = body.Release();
@@ -109,10 +128,10 @@ namespace Riff
 
         void Punch()
         {
-            punchCd = 0.38f;
+            punchCd = punchCooldown;
             body.punch = 1f;
             Customer hit = null;
-            float best = 1.9f;
+            float best = punchRange;
             foreach (var c in Game.I.customers)
             {
                 if (!c) continue;

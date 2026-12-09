@@ -32,9 +32,13 @@ namespace Riff
         public Transform hips, torso, head, armL, armR, legL, legR, hold;
         public bool sitting, playing;
         public float punch, hurt, cheer;
-        GameObject held;
+        [Tooltip("Kalça yüksekliği (ayakta)")] [SerializeField] float hipY = 0.86f;
+        [SerializeField] GameObject held;
         Vector3 lastPos;
-        float phase, speed, hipY;
+        float phase, speed;
+
+        // Sahneden yüklenen karakterde ilk karede sahte hız sıçraması olmasın.
+        void OnEnable() => lastPos = transform.position;
 
         public static Humanoid Build(Transform parent, Look l)
         {
