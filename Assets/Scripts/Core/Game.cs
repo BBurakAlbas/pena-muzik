@@ -176,6 +176,7 @@ namespace Riff
             Time.timeScale = 1f;
             clock = 9f;
             Hud.I.ShowHud(false);
+            cam.dist = 21f;
             var saved = Load();
             Hud.I.ShowTitle(saved != null, saved?.day ?? 1,
                 () => { Data = NewData(); Save(); StartDay(); },
@@ -206,6 +207,7 @@ namespace Riff
             store.Rebuild();
             SpawnStaff();
             player.Teleport(store.PlayerStart);
+            cam.dist = 15f;
             cam.Snap();
             clock = 9f;
             spawnTimer = 2.5f;
@@ -606,8 +608,8 @@ namespace Riff
             sun.intensity = Mathf.Lerp(1.25f, 0.1f, k);
             sun.color = Color.Lerp(new Color(1f, 0.96f, 0.88f), new Color(1f, 0.5f, 0.3f), Mathf.Clamp01(k * 1.5f));
             sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(55f, 10f, k), Mathf.Lerp(-35f, 25f, k), 0);
-            RenderSettings.ambientSkyColor = Color.Lerp(Art.Hex("#b9cdf5"), Art.Hex("#262b52"), k);
-            RenderSettings.ambientEquatorColor = Color.Lerp(Art.Hex("#c9b8a6"), Art.Hex("#3b2a4a"), k);
+            RenderSettings.ambientSkyColor = Color.Lerp(Art.Hex("#b9cdf5"), Art.Hex("#3a4078"), k);
+            RenderSettings.ambientEquatorColor = Color.Lerp(Art.Hex("#c9b8a6"), Art.Hex("#4a3a5e"), k);
             RenderSettings.ambientGroundColor = Color.Lerp(Art.Hex("#5a4a3a"), Art.Hex("#140f1a"), k);
             var sky = Color.Lerp(Art.Hex("#8fb8de"), Art.Hex("#0d1026"), k);
             camera3d.backgroundColor = sky;
