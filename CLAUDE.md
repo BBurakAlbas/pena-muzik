@@ -6,7 +6,7 @@ Bu dosya, Claude Code'un bu projede çalışırken izleyeceği bağlamı ve kura
 
 3D top-down müzik mağazası işletme oyunu. Unity 6000.2.2f1, URP 17.2 (Forward+), yeni Input System (`activeInputHandler: 1`).
 Oyuncu dükkân sahibidir: gitar stoklar, müşterilere tavsiye verir, kasada satış yapar, ters müşterileri ve hırsızları tokatlayıp kovar, gece yükseltme alıp dükkânı büyütür.
-GitHub: https://github.com/BBurakAlbas/pena-muzik (private, `main`).
+GitHub: https://github.com/BBurakAlbas/pena-muzik (public, `main`).
 
 ## Mimari: sahne tabanlı
 
