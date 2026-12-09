@@ -36,3 +36,12 @@ Gamepad de desteklenir: sol çubuk ile yürü, A etkileşim, X tokat, Y tür de�
 1. Projeyi Unity **6000.2.2f1** ile aç.
 2. `Assets/Scenes/MusicStore.unity` sahnesini aç.
 3. Play'e bas.
+
+## Geliştirici notları
+
+- Oyundaki her şey sahnede durur. Hierarchy'de **Dükkân** altında 4 mağaza seviyesi (Seviye 1–4) var. Oyunda yalnızca kayıttaki seviye açılır; bir seviyeyi düzenlemek için onu aktif yap.
+- Standları, deneme köşelerini, lambaları ve arabaları taşıyabilir, kopyalayabilir veya silebilirsin. Stand ve köşe kapasitesi sahnedeki sayıdan otomatik hesaplanır.
+- Ortak objeler `Assets/Prefabs` altında prefab: Stand, DenemeKosesi, Kasa, Gitar_*, SokakLambasi, Agac, Araba, Saksi, KahveKosesi, Sahne. Prefab'ı düzenlersen bütün seviyeler güncellenir.
+- Oyun ayarları **Game** objesinin Inspector'ında: fiyatlar, kira, maaşlar, müşteri davranışı, gitar kataloğu ve gün süresi.
+- Arayüz **HUD** objesinde: başlık ekranı, gün sonu, mağaza yönetimi, duraklatma ve mesaj pencereleri. Mağaza kartları ve özet satırları şablondan üretilir (Kart Şablonu, Satır Şablonu).
+- Sahneyi sıfırdan kurmak için menüden **PENA MÜZİK > Sahneyi Yeniden Oluştur** seç. Bu işlem sahnedeki elle yapılmış değişiklikleri siler.

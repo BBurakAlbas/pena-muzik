@@ -42,7 +42,9 @@ namespace Riff
         {
             var s = Game.I.store;
             int side = Random.value < 0.5f ? -1 : 1;
-            var go = new GameObject("Customer_" + p);
+            var t = Game.I.tuning;
+            var go = new GameObject("Müşteri (" + p + ")");
+            if (Game.I.customersRoot) go.transform.SetParent(Game.I.customersRoot, false);
             go.transform.position = Store.OnNav(s.Spawn(side));
             var look = Look.Random();
             if (p == Persona.Hirsiz) { look.shirt = Art.Hex("#2b2d42"); look.hat = 2; look.accent = Art.Hex("#1b1b1b"); }
@@ -52,7 +54,7 @@ namespace Riff
             c.side = side;
             c.body = Humanoid.Build(go.transform, look);
             var a = c.agent = go.AddComponent<NavMeshAgent>();
-            a.speed = Random.Range(1.5f, 1.9f);
+            a.speed = Random.Range(t.walkSpeed.x, t.walkSpeed.y);
             a.angularSpeed = 600f;
             a.acceleration = 10f;
             a.radius = 0.3f;
@@ -68,13 +70,13 @@ namespace Riff
             c.marker = Hud.I.Track(go.transform, 2.1f);
             c.budget = p switch
             {
-                Persona.Zengin => Random.Range(1500, 4200),
-                Persona.Merakli => Random.Range(100, 450),
-                _ => Random.Range(160, 900)
+                Persona.Zengin => Random.Range(t.budgetRich.x, t.budgetRich.y),
+                Persona.Merakli => Random.Range(t.budgetCurious.x, t.budgetCurious.y),
+                _ => Random.Range(t.budgetNormal.x, t.budgetNormal.y)
             };
             c.skill = p == Persona.Zengin ? Random.Range(1, 3) : Random.Range(0, 3);
             var g = Game.I.Data;
-            c.maxPatience = c.patience = Random.Range(75f, 115f) * (g.coffee ? 1.3f : 1f) * (1f + g.decor * 0.1f);
+            c.maxPatience = c.patience = Random.Range(t.patience.x, t.patience.y) * (g.coffee ? 1.3f : 1f) * (1f + g.decor * 0.1f);
             Interactables.All.Add(c);
             c.StartCoroutine(p == Persona.Ters ? c.RudeLife() : p == Persona.Hirsiz ? c.ThiefLife() : c.ShopLife());
             return c;
@@ -167,6 +169,7 @@ namespace Riff
 
         void Grab(Stand s)
         {
+            if (body.Holding || from) DropGuitar();
             from = s;
             Spec = s.Spec;
             body.Hold(s.Take(this), false);
@@ -274,7 +277,7 @@ namespace Riff
                 }
                 float d = Vector3.Distance(Flat(transform.position), Flat(target));
                 AtCounter = i == 0 && d < 0.45f;
-                if (d < 0.45f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(Vector3.forward), Time.deltaTime * 6f);
+                if (d < 0.45f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(c.transform.forward), Time.deltaTime * 6f);
                 yield return null;
             }
         }
@@ -436,7 +439,7 @@ namespace Riff
 
         IEnumerator Flee()
         {
-            agent.speed = 3.3f;
+            agent.speed = Game.I.tuning.thiefSpeed;
             yield return GoTo(S.DoorIn);
             yield return GoTo(S.DoorOut);
             leaving = true;
@@ -474,7 +477,7 @@ namespace Riff
 
         public void TakeHit(Vector3 fromPos)
         {
-            if (gone) return;
+            if (gone || (leaving && Bad)) return; // kovulan/kaçan kötüye vurmak ödül veya ceza tekrarlatmasın
             hits++;
             Sfx.Play(Sfx.Punch, transform.position, 1f, Random.Range(0.9f, 1.1f));
             Hud.I.Float(transform.position + Vector3.up * 2f, hits >= 3 ? "KAPOW!" : "POW!", Hud.Yellow, 1.2f);
@@ -497,7 +500,8 @@ namespace Riff
                 return;
             }
             bool thief = persona == Persona.Hirsiz;
-            if (hits >= (thief ? 2 : 3)) { StartCoroutine(KickOut(dir)); return; }
+            if (hits >= (thief ? Game.I.tuning.thiefHits : Game.I.tuning.rudeHits)) { StartCoroutine(KickOut(dir)); return; }
+            if (!thief) DropGuitar(); // ters müşteri elindeki gitarı bırakır; hırsız kaçmaya devam eder
             Say(thief ? "Bırak beni!" : Pick(HurtLines), 1.5f);
             StartCoroutine(KnockThen(dir, thief ? Flee() : RudeLoop()));
         }
@@ -543,7 +547,7 @@ namespace Riff
             Game.I.Cheer(transform.position);
             agent.enabled = false;
 
-            var land = new Vector3(Random.Range(-1.5f, 1.5f), 0, Random.Range(-3f, -2.4f));
+            var land = S.Current.transform.TransformPoint(new Vector3(Random.Range(-1.5f, 1.5f), 0, Random.Range(-3f, -2.4f)));
             var waypoints = new List<Vector3>();
             if (S.Inside(transform.position)) waypoints.Add(S.DoorIn);
             waypoints.Add(land);

@@ -15,49 +15,73 @@ namespace Riff
         public static readonly List<IInteractable> All = new();
     }
 
-    // Tek gitarlık sergi standı. Veri Game.Data.stands[index] içinde tutulur.
+    // Tek gitarlık sergi standı. Sahnede durur; oyun başında Game.Data.stands[index] ile eşlenir.
     public class Stand : MonoBehaviour, IInteractable
     {
-        public int index;
+        [SerializeField] TextMesh priceTag;
+        [Tooltip("Editörde gösterilen önizleme gitarı; oyunda kayıt verisine göre değiştirilir")]
         public GameObject guitar;
-        public Customer reservedBy;
-        public bool fallen;
-        TextMesh priceTag;
+        [System.NonSerialized] public int index = -1;
+        [System.NonSerialized] public Customer reservedBy;
+        [System.NonSerialized] public bool fallen;
 
         StandData D => Game.I.Data.stands[index];
         public GuitarKind Kind => (GuitarKind)D.kind;
         public GuitarSpec Spec => Guitars.Get(Kind);
-        public bool Available => guitar != null && guitar.transform.parent == transform && reservedBy == null && !fallen;
+        public bool Available => index >= 0 && guitar != null && guitar.transform.parent == transform && reservedBy == null && !fallen;
         public Vector3 Position => transform.position;
         public Vector3 BrowsePoint => transform.position - transform.forward * 1.0f;
 
-        public static Stand Create(Transform parent, Vector3 pos, int index)
+        void OnEnable() => Interactables.All.Add(this);
+        void OnDisable() => Interactables.All.Remove(this);
+
+        // Editör: stand gövdesi (prefab içeriği). Gitar ayrı eklenir.
+        public static Stand Build(Transform parent)
         {
-            var go = new GameObject("Stand" + index);
+            var go = new GameObject("Stand");
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
             var col = go.AddComponent<BoxCollider>();
             col.center = new Vector3(0, 0.5f, 0);
             col.size = new Vector3(0.7f, 1f, 0.55f);
             var t = go.transform;
             var wood = Art.Hex("#3d2b1f");
-            Art.Box(t, new Vector3(0, 0.06f, 0), new Vector3(0.7f, 0.12f, 0.55f), wood);
-            Art.Box(t, new Vector3(0, 0.125f, 0), new Vector3(0.6f, 0.01f, 0.45f), Art.Hex("#7a1e2c"));
-            Art.Box(t, new Vector3(0, 0.6f, 0.17f), new Vector3(0.04f, 1f, 0.04f), Art.Hex("#1a1a1a"));
-            Art.Box(t, new Vector3(0, 1.08f, 0.14f), new Vector3(0.14f, 0.03f, 0.06f), Art.Hex("#1a1a1a"));
-            var card = Art.Box(t, new Vector3(0.22f, 0.2f, -0.28f), new Vector3(0.24f, 0.13f, 0.01f), Color.white).transform;
+            Art.Box(t, new Vector3(0, 0.06f, 0), new Vector3(0.7f, 0.12f, 0.55f), wood, false, "Base");
+            Art.Box(t, new Vector3(0, 0.125f, 0), new Vector3(0.6f, 0.01f, 0.45f), Art.Hex("#7a1e2c"), false, "Felt");
+            Art.Box(t, new Vector3(0, 0.6f, 0.17f), new Vector3(0.04f, 1f, 0.04f), Art.Hex("#1a1a1a"), false, "Post");
+            Art.Box(t, new Vector3(0, 1.08f, 0.14f), new Vector3(0.14f, 0.03f, 0.06f), Art.Hex("#1a1a1a"), false, "Yoke");
+            var card = Art.Box(t, new Vector3(0.22f, 0.2f, -0.28f), new Vector3(0.24f, 0.13f, 0.01f), Color.white, false, "PriceCard").transform;
             card.localRotation = Quaternion.Euler(-25f, 0, 0);
             var s = go.AddComponent<Stand>();
-            s.index = index;
-            s.priceTag = Art.Label3D(t, "", new Vector3(0.22f, 0.2f, -0.29f), 0.012f, Color.black);
+            s.priceTag = Art.Label3D(t, "", new Vector3(0.22f, 0.2f, -0.29f), 0.012f, Color.black, "PriceTag");
             s.priceTag.transform.localRotation = Quaternion.Euler(-25f, 0, 0);
-            if (s.D.stocked) s.SpawnGuitar();
-            s.Refresh();
-            Interactables.All.Add(s);
             return s;
         }
 
-        void OnDestroy() => Interactables.All.Remove(this);
+        // Editör: önizleme gitarını koy.
+        public void Preview(GuitarKind kind, int color)
+        {
+            foreach (var g in GetComponentsInChildren<GuitarModel>(true)) DestroyImmediate(g.gameObject);
+            guitar = Guitars.Build(kind, transform, color);
+            PlaceGuitar();
+            priceTag.text = $"{Guitars.Get(kind).price} TL";
+        }
+
+        // Oyun: kayıt verisine bağlan, gitarı veriye göre yeniden kur.
+        public void Bind(int i)
+        {
+            index = i;
+            reservedBy = null;
+            fallen = false;
+            // Referansı kaybolmuş önizleme gitarları dahil standdaki bütün gitarları temizle.
+            foreach (var g in GetComponentsInChildren<GuitarModel>(true))
+            {
+                g.gameObject.SetActive(false);
+                Destroy(g.gameObject);
+            }
+            guitar = null;
+            if (D.stocked) SpawnGuitar();
+            Refresh();
+        }
 
         void SpawnGuitar()
         {
@@ -111,7 +135,7 @@ namespace Riff
 
         public string Prompt(Player p)
         {
-            if (reservedBy != null) return null;
+            if (index < 0 || reservedBy != null) return null;
             if (fallen) return "[E] Devrilen gitarı düzelt";
             string cyc = Game.I.UnlockedCount > 1 ? "  ·  [Q] Tür değiştir" : "";
             return D.stocked ? $"{Spec.name} · {Spec.price} TL{cyc}" : $"[E] Stokla: {Spec.name} ({Spec.cost} TL){cyc}";
@@ -119,7 +143,7 @@ namespace Riff
 
         public void Interact(Player p)
         {
-            if (reservedBy != null) return;
+            if (index < 0 || reservedBy != null) return;
             if (fallen)
             {
                 fallen = false;
@@ -143,7 +167,7 @@ namespace Riff
 
         public void Cycle()
         {
-            if (reservedBy != null || fallen) return;
+            if (index < 0 || reservedBy != null || fallen) return;
             var next = Game.I.NextUnlocked(Kind);
             if (next == Kind) return;
             if (D.stocked)

@@ -6,20 +6,26 @@ namespace Riff
 {
     public enum StaffRole { Kasiyer, Guvenlik, Muzisyen }
 
-    // Çalışanlar: kasiyer satışları kendisi yapar, güvenlik tersleri/hırsızları kovar, müzisyen sahnede çalar.
+    // Çalışanlar sahnede durur (pasif). Yükseltme alınınca Game onları açar ve yerlerine koyar.
     public class Staff : MonoBehaviour
     {
         public StaffRole role;
-        Humanoid body;
-        NavMeshAgent agent;
+        [SerializeField] Humanoid body;
+        [Tooltip("Kasiyerin bir satışı bitirme süresi (sn)")] public float checkoutSeconds = 2.4f;
+        [Tooltip("Güvenliğin koşu hızı")] public float guardSpeed = 3.4f;
         Marker marker;
+        NavMeshAgent agent;
         Customer target;
         float timer, cd;
         Coroutine music;
 
-        public static Staff Create(StaffRole role)
+        static string Title(StaffRole r) => r == StaffRole.Kasiyer ? "Kasiyer" : r == StaffRole.Guvenlik ? "Güvenlik" : "Müzisyen";
+
+        // Editör: çalışan karakteri.
+        public static Staff Build(StaffRole role, Transform parent)
         {
-            var go = new GameObject("Staff_" + role);
+            var go = new GameObject(Title(role));
+            go.transform.SetParent(parent, false);
             var s = go.AddComponent<Staff>();
             s.role = role;
             var look = Look.Random();
@@ -28,34 +34,34 @@ namespace Riff
             if (role == StaffRole.Guvenlik) { look.shirt = Art.Hex("#111111"); look.pants = Art.Hex("#111111"); look.glasses = true; look.hat = 0; look.height = 1.1f; }
             if (role == StaffRole.Muzisyen) { look.shirt = Art.Hex("#8338ec"); look.hairStyle = 1; look.glasses = true; }
             s.body = Humanoid.Build(go.transform, look);
-            s.marker = Hud.I.Track(go.transform, 2.2f);
-            s.marker.Icon(role == StaffRole.Kasiyer ? "Kasiyer" : role == StaffRole.Guvenlik ? "Güvenlik" : "Müzisyen", Hud.Teal);
-            s.Place();
+            if (role == StaffRole.Muzisyen) s.body.Hold(Guitars.Build(GuitarKind.Vintage, go.transform, 1), true);
             return s;
         }
 
-        void OnDestroy() => marker?.Remove();
+        void OnDisable()
+        {
+            marker?.Remove();
+            marker = null;
+            music = null;
+        }
 
         public void Place()
         {
             var st = Game.I.store;
             if (agent) { Destroy(agent); agent = null; }
+            target = null;
             switch (role)
             {
                 case StaffRole.Kasiyer:
-                    transform.SetPositionAndRotation(st.counter.StaffPoint, Quaternion.Euler(0, 180f, 0));
+                    transform.SetPositionAndRotation(st.counter.StaffPoint, st.counter.transform.rotation * Quaternion.Euler(0, 180f, 0));
                     break;
                 case StaffRole.Muzisyen:
-                    if (st.stagePoint)
-                    {
-                        transform.SetPositionAndRotation(st.stagePoint.position, st.stagePoint.rotation);
-                        if (body.transform.childCount > 0 && !body.Holding) body.Hold(Guitars.Build(GuitarKind.Vintage, transform, 1), true);
-                    }
+                    if (st.stagePoint) transform.SetPositionAndRotation(st.stagePoint.position, st.stagePoint.rotation);
                     break;
                 case StaffRole.Guvenlik:
-                    transform.position = Store.OnNav(Home);
+                    transform.position = Store.OnNav(st.GuardHome);
                     agent = gameObject.AddComponent<NavMeshAgent>();
-                    agent.speed = 3.4f;
+                    agent.speed = guardSpeed;
                     agent.angularSpeed = 720f;
                     agent.acceleration = 14f;
                     agent.radius = 0.3f;
@@ -64,11 +70,14 @@ namespace Riff
             }
         }
 
-        Vector3 Home => Game.I.store.DoorIn + new Vector3(-1.8f, 0, 0.3f);
-
         void Update()
         {
             var g = Game.I;
+            if (marker == null && Hud.I)
+            {
+                marker = Hud.I.Track(transform, 2.2f);
+                marker.Icon(Title(role), Hud.Teal);
+            }
             bool open = g.State == GameState.Playing || g.State == GameState.Closing;
             switch (role)
             {
@@ -76,7 +85,7 @@ namespace Riff
                     var f = g.store.counter ? g.store.counter.Front : null;
                     if (f == null) { timer = 0; break; }
                     timer += Time.deltaTime;
-                    if (timer > 2.4f)
+                    if (timer > checkoutSeconds)
                     {
                         timer = 0;
                         body.punch = 0.5f;
@@ -98,10 +107,10 @@ namespace Riff
                             d.y = 0;
                             if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
                             target.TakeHit(transform.position);
-                            if (Random.value < 0.4f) marker.Say("Dışarı!", 1.2f);
+                            if (Random.value < 0.4f) marker?.Say("Dışarı!", 1.2f);
                         }
                     }
-                    else if (Vector3.Distance(transform.position, Home) > 1f) agent.SetDestination(Home);
+                    else if (Vector3.Distance(transform.position, g.store.GuardHome) > 1f) agent.SetDestination(g.store.GuardHome);
                     break;
                 case StaffRole.Muzisyen:
                     if (open && music == null && g.store.stagePoint) music = StartCoroutine(Gig());
