@@ -2,10 +2,28 @@ using UnityEngine;
 
 namespace Riff
 {
-    // Deneme köşesi: tabure + amfi. Müşteri oturup gitarı dener.
-    public class Booth : MonoBehaviour
+    // Deneme köşesi: tabure + amfi. Müşteri oturup gitarı dener; boşken oyuncu demo solo çalabilir.
+    public class Booth : MonoBehaviour, IInteractable
     {
         public Customer occupant;
+        float readyAt;
+        public Vector3 Position => transform.position;
+
+        public string Prompt(Player p)
+        {
+            if (occupant != null || p.busy) return null;
+            float wait = readyAt - Time.time;
+            return wait > 0 ? $"Demo için nefes al... {Mathf.CeilToInt(wait)} sn" : "[E] Demo solo çal: müşterileri coştur!";
+        }
+
+        public void Interact(Player p)
+        {
+            if (occupant != null || p.busy || Time.time < readyAt) return;
+            readyAt = Time.time + 25f;
+            p.StartCoroutine(p.Demo());
+        }
+
+        void OnDestroy() => Interactables.All.Remove(this);
         public Vector3 Seat => transform.position + Vector3.up * 0.02f;
         public Vector3 Approach => transform.position + transform.forward * 0.8f;
         public Vector3 AmpPos => transform.TransformPoint(new Vector3(0.85f, 0.6f, 0.1f));
@@ -17,8 +35,8 @@ namespace Riff
             go.transform.localPosition = pos;
             go.transform.localRotation = Quaternion.Euler(0, 180f, 0); // ön yüz kameraya (-Z)
             var t = go.transform;
-            Art.Box(t, new Vector3(0.4f, 0.006f, 0.1f), new Vector3(2.3f, 0.012f, 2f), Color.Lerp(accent, Color.black, 0.55f));
-            Art.Box(t, new Vector3(0.4f, 0.008f, 0.1f), new Vector3(2.0f, 0.012f, 1.7f), Color.Lerp(accent, Color.black, 0.25f));
+            Art.Box(t, new Vector3(0.4f, 0.03f, 0.1f), new Vector3(2.3f, 0.012f, 2f), Color.Lerp(accent, Color.black, 0.55f));
+            Art.Box(t, new Vector3(0.4f, 0.034f, 0.1f), new Vector3(2.0f, 0.012f, 1.7f), Color.Lerp(accent, Color.black, 0.25f));
             Art.Cyl(t, new Vector3(0, 0.03f, 0), new Vector3(0.36f, 0.04f, 0.36f), Art.Hex("#222222"));
             Art.Cyl(t, new Vector3(0, 0.26f, 0), new Vector3(0.05f, 0.46f, 0.05f), Art.Hex("#888888"));
             Art.Cyl(t, new Vector3(0, 0.5f, 0), new Vector3(0.4f, 0.07f, 0.4f), Art.Hex("#8b1e3f"));
@@ -54,7 +72,9 @@ namespace Riff
             light.color = accent;
             light.range = 4.5f;
             light.intensity = 2.2f;
-            return go.AddComponent<Booth>();
+            var b = go.AddComponent<Booth>();
+            Interactables.All.Add(b);
+            return b;
         }
     }
 }

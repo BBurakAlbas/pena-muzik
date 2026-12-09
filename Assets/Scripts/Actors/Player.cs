@@ -7,6 +7,7 @@ namespace Riff
     public class Player : MonoBehaviour
     {
         public Humanoid body;
+        public bool busy;
         CharacterController cc;
         IInteractable target;
         float punchCd, vy;
@@ -49,7 +50,7 @@ namespace Riff
         {
             var st = Game.I.State;
             bool active = st == GameState.Playing || st == GameState.Closing;
-            if (!active) { Hud.I.Prompt(null); return; }
+            if (!active || busy) { Hud.I.Prompt(null); return; }
 
             float dt = Time.deltaTime;
             var m = GameInput.Move;
@@ -70,6 +71,20 @@ namespace Riff
                 if (GameInput.Interact) target.Interact(this);
                 else if (GameInput.Cycle && target is Stand s) s.Cycle();
             }
+        }
+
+        // Dükkân sahibi elektro gitarla kısa bir solo atar; yakındaki müşteriler coşar.
+        public System.Collections.IEnumerator Demo()
+        {
+            busy = true;
+            body.Hold(Guitars.Build(GuitarKind.Elektro, transform, 0), true);
+            Hud.I.Float(transform.position + Vector3.up * 2.3f, "SOLO!", Hud.Pink, 1.4f);
+            yield return Songs.Play(transform, 5f, 1, 2);
+            Game.I.Inspire(transform.position);
+            Hud.I.Float(transform.position + Vector3.up * 2.3f, "Alkışlar!", Hud.Green, 1.2f);
+            var g = body.Release();
+            if (g) Destroy(g);
+            busy = false;
         }
 
         IInteractable FindTarget()
