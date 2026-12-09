@@ -76,6 +76,7 @@ namespace Riff
         readonly List<ToastItem> toasts = new();
 
         public static string Money(int v) => v.ToString("N0", TR) + " TL";
+        static string Neg(int v) => v == 0 ? Money(0) : "-" + Money(v);
 
         public static void Create()
         {
@@ -374,9 +375,9 @@ namespace Riff
             {
                 ("Satılan gitar", s.sales.ToString(), Color.white),
                 ("Ciro", "+" + Money(s.revenue), Green),
-                ("Stok gideri", "-" + Money(s.stockCost), Red),
-                ("Kira", "-" + Money(rent), Red),
-                ("Maaşlar", "-" + Money(wages), Red),
+                ("Stok gideri", Neg(s.stockCost), Red),
+                ("Kira", Neg(rent), Red),
+                ("Maaşlar", Neg(wages), Red),
                 ("Net kâr", (net >= 0 ? "+" : "") + Money(net), net >= 0 ? Green : Red),
                 ("Kovulan ters müşteri", s.kicked.ToString(), Yellow),
                 ("Yakalanan / kaçan hırsız", $"{s.caught} / {s.stolen}", Yellow),

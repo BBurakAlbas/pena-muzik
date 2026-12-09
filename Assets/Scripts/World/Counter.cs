@@ -39,10 +39,10 @@ namespace Riff
             for (int i = 0; i < 3; i++)
                 Art.Box(t, new Vector3(0.45f + i * 0.15f, 1.06f, 0f), new Vector3(0.1f, 0.04f, 0.07f), Art.Hex(i == 1 ? "#f1c40f" : "#e74c3c"));
 
-            var sign = Art.Prim(PrimitiveType.Cube, t, new Vector3(0, 2.55f, 0.3f), new Vector3(1.3f, 0.42f, 0.06f), Art.Mat(Art.Hex("#111111")));
+            var sign = Art.Prim(PrimitiveType.Cube, t, new Vector3(0, 3.0f, 1.9f), new Vector3(1.3f, 0.42f, 0.06f), Art.Mat(Art.Hex("#111111")));
             Art.Prim(PrimitiveType.Cube, sign.transform, new Vector3(0, 0, -0.5f), new Vector3(1.04f, 1.08f, 0.2f), Art.Glow(Art.Hex("#ff4fa3"), 2f)).transform.localScale = new Vector3(1.04f, 1.1f, 0.2f);
             Art.Box(sign.transform, new Vector3(0, 0, -0.6f), new Vector3(0.98f, 0.9f, 0.2f), Art.Hex("#111111"));
-            Art.Label3D(t, "KASA", new Vector3(0, 2.55f, 0.24f), 0.045f, Art.Hex("#ffd1e8"));
+            Art.Label3D(t, "KASA", new Vector3(0, 3.0f, 1.84f), 0.045f, Art.Hex("#ffd1e8"));
 
             var c = go.AddComponent<Counter>();
             Interactables.All.Add(c);

@@ -2,39 +2,33 @@
 
 Bu dosya, Claude Code'un bu projede çalışırken izleyeceği bağlamı ve kuralları tanımlar.
 
-## Proje
+## Proje: PENA MÜZİK
 
-- Unity 6 projesi, Universal Render Pipeline (URP 17.2) şablonundan oluşturuldu.
-- Henüz oyun kodu yok; şablon içeriği duruyor (`Assets/Scenes/SampleScene.unity`, `Assets/TutorialInfo/`).
-- Git deposu değil.
+3D top-down müzik mağazası işletme oyunu. Unity 6000.2.2f1, URP 17.2 (Forward+), yeni Input System (`activeInputHandler: 1`).
+Oyuncu dükkân sahibidir: gitar stoklar, müşterilere tavsiye verir, kasada satış yapar, ters müşterileri ve hırsızları tokatlayıp kovar, gece yükseltme alıp dükkânı büyütür.
 
-## Klasör yapısı
+## Mimari
 
-- `Assets/` — tüm proje içeriği. Yeni kod `Assets/Scripts/` altına, sahneler `Assets/Scenes/` altına.
-- `Assets/Settings/` — URP ayarları. PC ve Mobile için ayrı Renderer/RP Asset var (`PC_RPAsset`, `Mobile_RPAsset`).
-- `Assets/InputSystem_Actions.inputactions` — Input System eylem haritası.
-- `Assets/Editor/HubForceResolve.cs` — Unity Hub'ın geçici scripti; paketleri çözdükten sonra kendini siler. Dokunma.
-- `Packages/manifest.json` — paket bağımlılıkları.
-- `ProjectSettings/` — proje ayarları.
-- `Library/`, `Temp/`, `Logs/`, `UserSettings/` — Unity'nin ürettiği klasörler. Okuma, düzenleme, commit etme.
+- Harici asset yok. Dünya, karakterler, arayüz ve sesler **runtime'da koddan** üretilir.
+- Giriş noktası `Assets/Scripts/Core/Game.cs`. `Assets/Scenes/MusicStore.unity` sahnesinde yalnızca `Game` bileşenli bir obje var. Başka sahnede `RuntimeInitializeOnLoadMethod` ile kendini kurar.
+- Namespace: `Riff`.
+- `Core/`: `Game` (durum makinesi, gün döngüsü, ekonomi, itibar, hedefler, yükseltmeler, kayıt), `Art` (URP Lit malzeme önbelleği, primitive ve sprite üretimi), `Sfx` (Karplus-Strong gitar ve sentez efektleri), `GameInput`, `TopDownCam`.
+- `World/`: `Store` (dükkânı, sokağı ve dekoru `SaveData`'ya göre sıfırdan kurar, `NavMeshSurface` pişirir), `Stand`, `Booth`, `Counter`, `Guitars`, `Spin`.
+- `Actors/`: `Customer` (korutin tabanlı yapay zekâ; personalar: Normal, Merakli, Zengin, Ters, Hirsiz), `Player`, `Staff` (kasiyer, güvenlik, müzisyen), `Humanoid` (primitive gövde ve prosedürel animasyon), `Songs` (prosedürel şarkı).
+- `UI/Hud.cs`: UGUI arayüzü koddan kurulur. Font: `LegacyRuntime.ttf`. TMP kullanılmaz, çünkü essentials import gerektirir.
+- Kayıt: `PlayerPrefs` anahtarı `pena_muzik_save`, `JsonUtility` ile `SaveData`.
+- Dükkân değişikliği (yükseltme) sonrası `store.Rebuild()` çağrılır. Bu çağrı yalnızca gece yapılır, müşteri yokken.
 
-## Önemli paketler
+## Kurallar
 
-- `com.unity.render-pipelines.universal` 17.2.0 — URP. Built-in shader'lar yerine URP shader'ları kullan.
-- `com.unity.inputsystem` 1.14.2 — yeni Input System. Eski `Input.GetKey` API'si yerine `InputSystem_Actions` kullan.
-- `com.unity.ai.navigation` 2.0.8 — NavMesh.
-- `com.unity.test-framework` 1.5.1 — EditMode/PlayMode testleri.
+- Yeni görsel öğeyi `Art.Box`/`Art.Cyl`/`Art.Prim` ile kur. Collider yalnızca NavMesh engeli olacak kök objede olsun.
+- Glyph güvenliği: yerleşik fontta olmayabilecek semboller (✓, ▶, ★, emoji) kullanma. Yıldızlar `Art.Star` sprite'ı ile çizilir.
+- Unity 6 API: `FindAnyObjectByType` ve `FindObjectsByType` kullan, eski `FindObjectOfType` kullanma.
+- Türkçe yerel ayar tuzağı: `ToLower()`/`ToUpper()` yerine `ToLowerInvariant()`/`ToUpperInvariant()` kullan ("i" → "ı" hatası). `com.unity.ai.assistant` ve `com.unity.ai.inference` paketleri bu yüzden derlenmediği için kaldırıldı.
+- `.meta` dosyalarını silme. `Library/`, `Temp/`, `Logs/`, `UserSettings/` klasörlerine dokunma.
 
-## Kod kuralları
+## MCP (Unity)
 
-- C#, Unity sürümünün desteklediği dil seviyesi.
-- Sınıf ve dosya adı aynı olmalı (`PlayerController.cs` → `PlayerController`).
-- Inspector'a açılacak alanlar için `public` yerine `[SerializeField] private` kullan.
-- `Update` içinde `GetComponent`, `Find` veya bellek ayıran işlemler yapma; referansları `Awake`/`Start` içinde önbelleğe al.
-- Editor'e özel kod `Editor` adlı bir klasörde ya da `#if UNITY_EDITOR` içinde olmalı.
-
-## Dikkat
-
-- `.meta` dosyalarını silme veya elle değiştirme; GUID referansları bozulur.
-- Asset taşıma/yeniden adlandırma işini mümkünse Unity Editor içinde yap. Dosya sisteminden taşıyorsan `.meta` dosyasını da birlikte taşı.
-- `.unity`, `.asset`, `.prefab` dosyaları YAML'dır; elle düzenleme riskli, gerekirse küçük ve dikkatli değişiklik yap.
+- Paket: `com.coplaydev.unity-mcp` (MCP for Unity v10). Editor açılınca `Assets/Editor/McpStdioSetup.cs` stdio köprüsünü port 6400'de başlatır.
+- Claude Code kaydı (local scope): `claude mcp add UnityMCP -s local -- uvx --from mcpforunityserver mcp-for-unity --transport stdio`.
+- İş akışı: kod değişikliği → `refresh_unity` (compile: request) → `read_console` (hata kontrolü) → `manage_editor` play → `execute_code` ile test → `manage_editor` stop.

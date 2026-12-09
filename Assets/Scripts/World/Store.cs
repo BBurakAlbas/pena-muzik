@@ -36,6 +36,10 @@ namespace Riff
             for (float z = 2.7f; z <= D - 4f + 0.01f; z += 2.3f)
                 for (float x = -W / 2f + 1.3f; x <= W / 2f - 3.8f; x += 1.5f)
                     if (Mathf.Abs(x) > 0.95f) list.Add(new Vector3(x, 0, z));
+            // Merkezden dışa doğru sırala: az stand varken bile dükkânın ortası dolu görünür.
+            var c = new Vector3((-W / 2f + 1.3f + W / 2f - 3.8f) / 2f, 0, (2.7f + D - 4f) / 2f);
+            float Score(Vector3 p) => Mathf.Abs(p.x - c.x) + Mathf.Abs(p.z - c.z) * 1.3f + p.z * 0.01f + p.x * 0.001f;
+            list.Sort((a, b) => Score(a).CompareTo(Score(b)));
             return list;
         }
 
@@ -92,14 +96,17 @@ namespace Riff
                 float bx = s * (W / 2f + 0.3f + 4.5f);
                 string[] facades = { "#c97b63", "#7d9d9c", "#d4a373", "#6d6875" };
                 var c = Art.Hex(facades[(s + 1 + (int)W) % facades.Length]);
-                Art.Box(r, new Vector3(bx, 2.6f, D / 2f + 0.2f), new Vector3(9f, 5.2f, D), c, true, "Building");
-                Art.Box(r, new Vector3(bx, 5.3f, D / 2f + 0.2f), new Vector3(9.3f, 0.25f, D + 0.3f), Color.Lerp(c, Color.black, 0.3f));
-                Art.Box(r, new Vector3(bx, 2.9f, 0.1f), new Vector3(8.4f, 0.35f, 0.25f), Art.Hex(s < 0 ? "#2a9d8f" : "#e76f51"));
+                // Komşu dükkân: alçak tutuldu ki üstten kamera dükkânı görsün; çatıda klima ve baca.
+                Art.Box(r, new Vector3(bx, 1.7f, D / 2f + 0.2f), new Vector3(9f, 3.4f, D), c, true, "Building");
+                Art.Box(r, new Vector3(bx, 3.45f, D / 2f + 0.2f), new Vector3(9.2f, 0.12f, D + 0.2f), Color.Lerp(c, Color.white, 0.35f));
+                Art.Box(r, new Vector3(bx, 3.42f, D / 2f + 0.2f), new Vector3(8.6f, 0.12f, D - 0.4f), Art.Hex("#4a4e57"));
+                Art.Box(r, new Vector3(bx - s * 1.5f, 3.8f, D * 0.6f), new Vector3(1.4f, 0.7f, 1f), Art.Hex("#b8bcc4"));
+                Art.Box(r, new Vector3(bx + s * 2f, 3.7f, D * 0.3f), new Vector3(0.9f, 0.5f, 0.9f), Art.Hex("#9aa0a8"));
+                Art.Box(r, new Vector3(bx, 2.75f, 0.1f), new Vector3(8.4f, 0.35f, 0.25f), Art.Hex(s < 0 ? "#2a9d8f" : "#e76f51"));
                 for (int i = 0; i < 3; i++)
                 {
                     float wx = bx - 2.8f + i * 2.8f;
-                    Art.Prim(PrimitiveType.Cube, r, new Vector3(wx, 1.4f, 0.17f), new Vector3(1.8f, 1.8f, 0.05f), Art.Glow(Art.Hex("#ffe8b0"), 0.6f));
-                    Art.Prim(PrimitiveType.Cube, r, new Vector3(wx, 4f, 0.17f), new Vector3(1.4f, 1.1f, 0.05f), Art.Glow(Art.Hex("#ffd27f"), 0.35f));
+                    Art.Prim(PrimitiveType.Cube, r, new Vector3(wx, 1.35f, 0.17f), new Vector3(1.8f, 1.8f, 0.05f), Art.Glow(Art.Hex("#ffe8b0"), 0.6f));
                 }
                 Lamp(r, new Vector3(s * (W / 2f + 2.5f), 0, -3.6f));
                 Lamp(r, new Vector3(s * (W / 2f + 12f), 0, -3.6f));
@@ -200,8 +207,8 @@ namespace Riff
                     var l = Art.Node(r, "Ceiling", new Vector3(x, 3.1f, z)).gameObject.AddComponent<Light>();
                     l.type = LightType.Point;
                     l.color = Art.Hex("#ffd9a8");
-                    l.range = 7.5f;
-                    l.intensity = 1.6f;
+                    l.range = 9f;
+                    l.intensity = 4.5f;
                 }
 
             // Arka duvar: posterler ve duvara asılı gitarlar
