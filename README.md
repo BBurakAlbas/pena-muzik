@@ -9,6 +9,7 @@ Küçük bir garaj dükkânıyla başlarsın. Gitarları sergiler, müşterileri
 - **Prosedürel dünya:** Dükkân, sokak, karakterler ve gitarlar koddan üretilir. Harici model veya doku kullanılmaz.
 - **Gerçek gitar sesi:** Müşteriler denedikleri gitarı Karplus-Strong sentezi ile gerçekten çalar. Acemi, akorcu, virtüöz ve "troll" çalış tarzları var.
 - **5 müşteri tipi:** Normal, meraklı, zengin, ters ve hırsız.
+- **Demo solo:** Boş deneme köşesinde E ile elektro gitar solosu at, etraftaki müşterileri coştur.
 - **Tokatla ve kov:** Ters müşteri 3 tokatta, hırsız 2 tokatta havada takla atarak kapı dışarı uçar. Masum müşteriye vurmak itibarını yerle bir eder.
 - **Gün döngüsü:** Dükkân 09:00'da açılır, 21:00'de kapanır. Gün batımında ışıklar değişir, gün sonunda kâr/zarar özeti gelir.
 - **4 mağaza seviyesi:** Garaj Dükkânı, Mahalle Mağazası, Müzik Merkezi ve Mega Mağaza.
@@ -22,7 +23,7 @@ Küçük bir garaj dükkânıyla başlarsın. Gitarları sergiler, müşterileri
 | --- | --- |
 | WASD / Oklar | Yürü |
 | Shift | Koş |
-| E | Satış yap, tavsiye ver, standı stokla, devrilen gitarı düzelt |
+| E | Satış yap, tavsiye ver, standı stokla, devrilen gitarı düzelt, deneme köşesinde demo solo çal |
 | Q | Standın gitar türünü değiştir |
 | F / Boşluk | Tokat |
 | Fare tekerleği | Zoom |

@@ -427,7 +427,7 @@ namespace Riff
         {
             var c = Modal(new Vector2(640, 520));
             Txt(c, "DURAKLATILDI", 52, Pink, Top, Top, new Vector2(0, -36), new Vector2(600, 70), TextAnchor.MiddleCenter, true);
-            Txt(c, "Müşterilere E ile tavsiye ver, kasada E ile satış yap.\nBoş standları E ile stokla, Q ile gitar türünü değiştir.\nKırmızı !! işaretli ters müşterileri ve sarı ! işaretli\nhırsızları F ile tokatla. Masumlara dokunma!",
+            Txt(c, "Müşterilere E ile tavsiye ver, kasada E ile satış yap.\nBoş standları E ile stokla, Q ile gitar türünü değiştir.\nBoş deneme köşesinde E ile demo solo çal!\nKırmızı !! ters müşteri, sarı ! hırsız: F ile tokatla.\nMasumlara dokunma!",
                 21, Color.white, Top, Top, new Vector2(0, -120), new Vector2(580, 150));
             Btn(c, "Devam", new Vector2(0, -320), new Vector2(360, 64), Art.Hex("#1f8f7e"), resume, 28, true, Top);
             Btn(c, "Ana Menü", new Vector2(0, -400), new Vector2(360, 64), Art.Hex("#444444"), menu, 24, true, Top);
