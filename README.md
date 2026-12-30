@@ -4,6 +4,8 @@ Unity 6 ile yapılmış, 3D top-down bir müzik mağazası işletme oyunu.
 
 Küçük bir garaj dükkânıyla başlarsın. Gitarları sergiler, müşterilerin deneme köşesinde çalmasını dinler, kasada satışı kapatırsın. Ters müşterileri tokatlayıp kapı dışarı eder, hırsızları yakalarsın. Kazancınla dükkânı adım adım şehrin efsane müzik mağazasına dönüştürürsün.
 
+**Tasarım notu** · [Kasada sıra varken solo çalınır mı?](docs/solo.md) Beş saniyelik gitar solosunun müşteri sabrını nasıl etkilediğini incele (İngilizce).
+
 ## Özellikler
 
 - **Prosedürel dünya:** Dükkân, sokak, karakterler ve gitarlar koddan üretilir. Harici model veya doku kullanılmaz.
